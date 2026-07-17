@@ -1,0 +1,21 @@
+{
+  "name": "lido-earn-apy-audit",
+  "description": "Independent on-chain APY audit for Lido EarnETH (archive eth_call + Mellow oracle prices)",
+  "install": "pip3 install --user -r lido-earn-audit/requirements.txt",
+  "start": "python3 lido-earn-audit/src/compute_apy.py",
+  "networkPolicies": {
+    "egress": {
+      "allowedHosts": [
+        "eth.drpc.org",
+        "gateway.tenderly.co",
+        "mainnet.gateway.tenderly.co",
+        "rpc.mevblocker.io",
+        "ethereum.publicnode.com",
+        "docs.lido.fi",
+        "raw.githubusercontent.com",
+        "api.etherscan.io",
+        "eth.llamarpc.com"
+      ]
+    }
+  }
+}
