@@ -1,0 +1,234 @@
+{
+  "end": {
+    "block": 25551993,
+    "block_time": 1784286323,
+    "eth_price_d18": 988165410079154610,
+    "eth_report_ts": 1784280023,
+    "eth_suspicious": false,
+    "wsteth_price_d18": 1224835866020865947,
+    "wsteth_report_ts": 1784280023,
+    "wsteth_suspicious": false,
+    "steth_per_wsteth": 1239504898197387793,
+    "eth_assets_per_share": 1.0119763248137754,
+    "steth_assets_per_share": 1.011976324814995,
+    "wsteth_assets_per_share": 0.8164359223482799
+  },
+  "first": {
+    "block": 24370550,
+    "block_time": 1770051887,
+    "eth_price_d18": 1000000000000000000,
+    "eth_report_ts": 1770051887,
+    "eth_suspicious": true,
+    "wsteth_price_d18": 1226010751677615969,
+    "wsteth_report_ts": 1770051887,
+    "wsteth_suspicious": true,
+    "steth_per_wsteth": 1226010751677615969,
+    "eth_assets_per_share": 1.0,
+    "steth_assets_per_share": 1.0000000000000002,
+    "wsteth_assets_per_share": 0.815653532101286
+  },
+  "windows": {
+    "1": {
+      "available": true,
+      "target_report_ts": 1784193623,
+      "report_lag_days": 0.9558333333333333,
+      "start": {
+        "block": 25537436,
+        "block_time": 1784111039,
+        "eth_price_d18": 988228530019463013,
+        "eth_report_ts": 1784111039,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224766338799402338,
+        "wsteth_report_ts": 1784111039,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239355373373749019,
+        "eth_assets_per_share": 1.0119116880589403,
+        "steth_assets_per_share": 1.0119116880601469,
+        "wsteth_assets_per_share": 0.8164822695733676
+      },
+      "end_settlement": {
+        "block": 25551471,
+        "block_time": 1784280023,
+        "eth_price_d18": 988165410079154610,
+        "eth_report_ts": 1784280023,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224835866020865947,
+        "wsteth_report_ts": 1784280023,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239504898197387793,
+        "eth_assets_per_share": 1.0119763248137754,
+        "steth_assets_per_share": 1.011976324814995,
+        "wsteth_assets_per_share": 0.8164359223482799
+      }
+    },
+    "7": {
+      "available": true,
+      "target_report_ts": 1783675223,
+      "report_lag_days": 0.1490277777777778,
+      "start": {
+        "block": 25500184,
+        "block_time": 1783662347,
+        "eth_price_d18": 988739316993485963,
+        "eth_report_ts": 1783662347,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1225029617091396239,
+        "wsteth_report_ts": 1783662347,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1238981393823105522,
+        "eth_assets_per_share": 1.011388930138588,
+        "steth_assets_per_share": 1.0113889301426322,
+        "wsteth_assets_per_share": 0.8163067945853529
+      },
+      "end_settlement": {
+        "block": 25551471,
+        "block_time": 1784280023,
+        "eth_price_d18": 988165410079154610,
+        "eth_report_ts": 1784280023,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224835866020865947,
+        "wsteth_report_ts": 1784280023,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239504898197387793,
+        "eth_assets_per_share": 1.0119763248137754,
+        "steth_assets_per_share": 1.011976324814995,
+        "wsteth_assets_per_share": 0.8164359223482799
+      }
+    },
+    "14": {
+      "available": true,
+      "target_report_ts": 1783070423,
+      "report_lag_days": 0.0825,
+      "start": {
+        "block": 25450460,
+        "block_time": 1783063295,
+        "eth_price_d18": 989483764824741685,
+        "eth_report_ts": 1783063295,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1225424749706860335,
+        "wsteth_report_ts": 1783063295,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1238448566083594004,
+        "eth_assets_per_share": 1.0106280017410099,
+        "steth_assets_per_share": 1.010628001743762,
+        "wsteth_assets_per_share": 0.8160435801865555
+      },
+      "end_settlement": {
+        "block": 25551471,
+        "block_time": 1784280023,
+        "eth_price_d18": 988165410079154610,
+        "eth_report_ts": 1784280023,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224835866020865947,
+        "wsteth_report_ts": 1784280023,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239504898197387793,
+        "eth_assets_per_share": 1.0119763248137754,
+        "steth_assets_per_share": 1.011976324814995,
+        "wsteth_assets_per_share": 0.8164359223482799
+      }
+    },
+    "30": {
+      "available": true,
+      "target_report_ts": 1781688023,
+      "report_lag_days": 0.06097222222222222,
+      "start": {
+        "block": 25335894,
+        "block_time": 1781682755,
+        "eth_price_d18": 991164671062290981,
+        "eth_report_ts": 1781682755,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1226247090721296225,
+        "wsteth_report_ts": 1781682755,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1237177964998796368,
+        "eth_assets_per_share": 1.008914087835919,
+        "steth_assets_per_share": 1.0089140878377705,
+        "wsteth_assets_per_share": 0.8154963282414686
+      },
+      "end_settlement": {
+        "block": 25551471,
+        "block_time": 1784280023,
+        "eth_price_d18": 988165410079154610,
+        "eth_report_ts": 1784280023,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224835866020865947,
+        "wsteth_report_ts": 1784280023,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239504898197387793,
+        "eth_assets_per_share": 1.0119763248137754,
+        "steth_assets_per_share": 1.011976324814995,
+        "wsteth_assets_per_share": 0.8164359223482799
+      }
+    },
+    "90": {
+      "available": true,
+      "target_report_ts": 1776504023,
+      "report_lag_days": 0.8088888888888889,
+      "start": {
+        "block": 24900009,
+        "block_time": 1776434135,
+        "eth_price_d18": 994602619536162682,
+        "eth_report_ts": 1776434135,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1225461248829399917,
+        "wsteth_report_ts": 1776434135,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1232111422954067182,
+        "eth_assets_per_share": 1.005426670267925,
+        "steth_assets_per_share": 1.005426670268864,
+        "wsteth_assets_per_share": 0.8160192751547487
+      },
+      "end_settlement": {
+        "block": 25551471,
+        "block_time": 1784280023,
+        "eth_price_d18": 988165410079154610,
+        "eth_report_ts": 1784280023,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224835866020865947,
+        "wsteth_report_ts": 1784280023,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239504898197387793,
+        "eth_assets_per_share": 1.0119763248137754,
+        "steth_assets_per_share": 1.011976324814995,
+        "wsteth_assets_per_share": 0.8164359223482799
+      }
+    },
+    "120": {
+      "available": true,
+      "target_report_ts": 1773912023,
+      "report_lag_days": 0.8434722222222222,
+      "start": {
+        "block": 24684555,
+        "block_time": 1773839147,
+        "eth_price_d18": 998048698888262558,
+        "eth_report_ts": 1773839147,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1227255341084410221,
+        "wsteth_report_ts": 1773839147,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1229654767803543320,
+        "eth_assets_per_share": 1.0019551161320195,
+        "steth_assets_per_share": 1.0019551161350115,
+        "wsteth_assets_per_share": 0.8148263580718207
+      },
+      "end_settlement": {
+        "block": 25551471,
+        "block_time": 1784280023,
+        "eth_price_d18": 988165410079154610,
+        "eth_report_ts": 1784280023,
+        "eth_suspicious": false,
+        "wsteth_price_d18": 1224835866020865947,
+        "wsteth_report_ts": 1784280023,
+        "wsteth_suspicious": false,
+        "steth_per_wsteth": 1239504898197387793,
+        "eth_assets_per_share": 1.0119763248137754,
+        "steth_assets_per_share": 1.011976324814995,
+        "wsteth_assets_per_share": 0.8164359223482799
+      }
+    },
+    "180": {
+      "available": false,
+      "note": "insufficient history: vault first report at 2026-02-02T17:04:47Z; need report at/before 2026-01-18T09:20:23Z"
+    }
+  }
+}
