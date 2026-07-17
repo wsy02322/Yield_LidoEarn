@@ -21,8 +21,9 @@ python3 lido-earn-audit/src/compute_apy.py
 
 - Oracle `priceD18 = shares/assets`（Mellow 约定）
 - Net APY = `(price_start/price_end)^(365d/dt) - 1`（已含协议费/业绩费份额铸造稀释）
-- ETH 基数：`getReport(ETH)`
-- stETH 基数：`getReport(wstETH) * stEthPerToken()`，在 report 结算块采样
+- **ETH 基数**：`getReport(ETH)` → 总回报（**含** staking）
+- **stETH 基数**：`getReport(wstETH)` → 相对持有 LST 的超额（**剔** staking）
+- 校验：`(1+ETH) ≈ (1+stETH)×(1+staking_from_stEthPerToken)`
 - 链上费率：protocol 1%、performance 10%、deposit/redeem 0%
 
 详见 `docs/PLAN.md`。

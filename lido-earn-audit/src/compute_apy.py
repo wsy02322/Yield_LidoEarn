@@ -8,15 +8,23 @@ Method:
   - Net APY (holder, post-fee) = (price_start / price_end) ** (SECONDS_PER_YEAR / dt) - 1
   - Fees (protocol 1%, performance 10%) are minted as shares on oracle reports,
     so observed price path is already net of ongoing fees.
-  - Dual bases:
-      ETH:  assets/share from ETH/WETH report
-      stETH: assets/share from wstETH report * stEthPerToken()
+
+Dual bases (these MUST differ because stETH embeds staking yield):
+  - ETH base:  assets/share from ETH oracle
+               = total holder return in ETH (staking + strategy)
+  - stETH base: assets/share from wstETH oracle (wstETH per earnETH share)
+               = return vs holding stETH/wstETH as numeraire
+               = strategy / DeFi alpha only; staking already accrues to bare LST holders
+                 via stETH rebase / wstETH.stEthPerToken
+
+Identity check (approx):
+  (1 + eth_apy) ≈ (1 + steth_base_apy) * (1 + staking_apy) - 1
+  where staking_apy is from wstETH.stEthPerToken growth over the same window.
 """
 
 from __future__ import annotations
 
 import json
-import math
 import os
 import sys
 import time
@@ -373,8 +381,21 @@ def main() -> int:
         "methodology": {
             "price_convention": "Mellow oracle priceD18 = shares/assets",
             "net_apy_formula": "(price_start/price_end)^(SECONDS_PER_YEAR/dt)-1",
-            "eth_base": "assets/share from oracle.getReport(ETH)",
-            "steth_base": "assets/share from oracle.getReport(wstETH) * wstETH.stEthPerToken()",
+            "eth_base": (
+                "Total return in ETH: assets/share from oracle.getReport(ETH). "
+                "Includes Lido staking yield embedded in vault NAV + DeFi strategy yield."
+            ),
+            "steth_base": (
+                "Return vs holding stETH/wstETH: assets/share from oracle.getReport(wstETH). "
+                "Excludes staking yield (already earned by holding the LST via rebase / "
+                "stEthPerToken). This is the strategy/DeFi alpha numeraire."
+            ),
+            "why_bases_differ": (
+                "Wrong: stETH_per_share = wstETH_per_share * stEthPerToken — that path "
+                "still includes staking and collapses to ETH base under the peg. "
+                "Right: stETH base uses wstETH-per-share only."
+            ),
+            "decomposition": "(1+eth_apy) ≈ (1+steth_base_apy)*(1+staking_apy_from_stEthPerToken)",
             "fees_note": (
                 "Protocol + performance fees mint vault shares on oracle reports; "
                 "observed price path is holder net. Deposit/redeem fees are separate "
@@ -388,8 +409,7 @@ def main() -> int:
             "window_alignment": (
                 "Windows are anchored to end oracle report timestamp; start uses the oracle "
                 "report at/before end_report_ts - window_days, sampled at that report's "
-                "settlement block (first block carrying the report) to avoid mid-cycle "
-                "stEthPerToken drift between ETH and stETH bases."
+                "settlement block (first block carrying the report)."
             ),
         },
         "contracts": {
@@ -433,7 +453,6 @@ def main() -> int:
 
     results_eth: list[dict[str, Any]] = []
     results_steth: list[dict[str, Any]] = []
-    results_wsteth_strategy: list[dict[str, Any]] = []
 
     for days in WINDOWS_DAYS:
         target_report_ts = end_snap.eth_report_ts - days * 86400
@@ -444,11 +463,7 @@ def main() -> int:
                 f"insufficient history: vault first report at {ts_iso(first_snap.eth_report_ts)}; "
                 f"need report at/before {ts_iso(target_report_ts)}"
             )
-            for bucket, base in (
-                (results_eth, "ETH"),
-                (results_steth, "stETH"),
-                (results_wsteth_strategy, "wstETH_strategy"),
-            ):
+            for bucket, base in ((results_eth, "ETH"), (results_steth, "stETH")):
                 bucket.append(
                     {
                         **row_common,
@@ -462,13 +477,11 @@ def main() -> int:
             snapshots["windows"][str(days)] = {"available": False, "note": note}
             continue
 
-        # Pick the oracle report at/before target, then sample its settlement block
         carrier_blk = find_block_for_report_ts(w3, oracle, target_report_ts, tip, first_blk)
         carrier_rep = oracle.functions.getReport(NATIVE_ETH).call(block_identifier=carrier_blk)
         start_report_ts = int(carrier_rep[1])
         start_blk = find_settlement_block(w3, oracle, start_report_ts, tip, first_blk)
         start_snap = take_snapshot(w3, oracle, wst, start_blk)
-        # End snapshot: settle on current report's first block for consistency
         end_settle_blk = find_settlement_block(w3, oracle, end_snap.eth_report_ts, tip, first_blk)
         end_settle = take_snapshot(w3, oracle, wst, end_settle_blk)
         report_lag_days = (target_report_ts - start_snap.eth_report_ts) / 86400
@@ -480,7 +493,6 @@ def main() -> int:
             "end_settlement": asdict(end_settle),
         }
 
-        # Prefer oracle report timestamps for dt (settlement clock)
         dt_eth = end_settle.eth_report_ts - start_snap.eth_report_ts
         dt_wst = end_settle.wsteth_report_ts - start_snap.wsteth_report_ts
         if dt_eth <= 0:
@@ -488,14 +500,9 @@ def main() -> int:
         if dt_wst <= 0:
             dt_wst = end_settle.block_time - start_snap.block_time
 
-        # Skip degenerate windows (same report)
         if dt_eth < 3600:
             note = f"insufficient report cadence for {days}d window (dt={dt_eth}s)"
-            for bucket, base in (
-                (results_eth, "ETH"),
-                (results_steth, "stETH"),
-                (results_wsteth_strategy, "wstETH_strategy"),
-            ):
+            for bucket, base in ((results_eth, "ETH"), (results_steth, "stETH")):
                 bucket.append(
                     {
                         **row_common,
@@ -510,21 +517,32 @@ def main() -> int:
             snapshots["windows"][str(days)]["note"] = note
             continue
 
+        # ETH base: total ETH return (staking + strategy)
         eth_net = net_apy(float(start_snap.eth_price_d18), float(end_settle.eth_price_d18), float(dt_eth))
-        eth_net_aps = apy_from_assets(start_snap.eth_assets_per_share, end_settle.eth_assets_per_share, float(dt_eth))
-        steth_net = apy_from_assets(
-            start_snap.steth_assets_per_share, end_settle.steth_assets_per_share, float(dt_wst)
+        eth_net_aps = apy_from_assets(
+            start_snap.eth_assets_per_share, end_settle.eth_assets_per_share, float(dt_eth)
         )
-        wst_net = net_apy(float(start_snap.wsteth_price_d18), float(end_settle.wsteth_price_d18), float(dt_wst))
-        stake_net = apy_from_assets(
+
+        # stETH base: wstETH-per-share only (excludes staking LST holders already earn)
+        steth_net = net_apy(
+            float(start_snap.wsteth_price_d18), float(end_settle.wsteth_price_d18), float(dt_wst)
+        )
+        staking_net = apy_from_assets(
             start_snap.steth_per_wsteth / 1e18, end_settle.steth_per_wsteth / 1e18, float(dt_wst)
         )
+        steth_amount_path_net = apy_from_assets(
+            start_snap.steth_assets_per_share, end_settle.steth_assets_per_share, float(dt_wst)
+        )
+        recomposed = None
+        if steth_net is not None and staking_net is not None:
+            recomposed = (1.0 + steth_net) * (1.0 + staking_net) - 1.0
 
         results_eth.append(
             {
                 **row_common,
                 "base": "ETH",
                 "available": True,
+                "meaning": "total return in ETH (staking + strategy)",
                 "start_block": start_snap.block,
                 "end_block": end_settle.block,
                 "start_report_ts": start_snap.eth_report_ts,
@@ -541,6 +559,9 @@ def main() -> int:
                 "net_apy_assets_check": eth_net_aps,
                 "gross_apy_est": estimate_gross_apy(eth_net, protocol_fee, performance_fee),
                 "period_simple_return": end_settle.eth_assets_per_share / start_snap.eth_assets_per_share - 1.0,
+                "staking_apy_component": staking_net,
+                "steth_base_apy_component": steth_net,
+                "recomposed_eth_apy": recomposed,
             }
         )
         results_steth.append(
@@ -548,6 +569,10 @@ def main() -> int:
                 **row_common,
                 "base": "stETH",
                 "available": True,
+                "meaning": (
+                    "return vs holding stETH/wstETH: wstETH-per-share growth; "
+                    "excludes LST staking yield"
+                ),
                 "start_block": start_snap.block,
                 "end_block": end_settle.block,
                 "start_report_ts": start_snap.wsteth_report_ts,
@@ -558,59 +583,77 @@ def main() -> int:
                 "dt_days": dt_wst / 86400,
                 "wsteth_price_start_d18": start_snap.wsteth_price_d18,
                 "wsteth_price_end_d18": end_settle.wsteth_price_d18,
-                "steth_per_wsteth_start": start_snap.steth_per_wsteth,
-                "steth_per_wsteth_end": end_settle.steth_per_wsteth,
-                "assets_per_share_start": start_snap.steth_assets_per_share,
-                "assets_per_share_end": end_settle.steth_assets_per_share,
-                "net_apy": steth_net,
-                "gross_apy_est": estimate_gross_apy(steth_net, protocol_fee, performance_fee),
-                "period_simple_return": end_settle.steth_assets_per_share / start_snap.steth_assets_per_share - 1.0,
-                "implied_staking_apy_via_wsteth_rate": stake_net,
-            }
-        )
-        results_wsteth_strategy.append(
-            {
-                **row_common,
-                "base": "wstETH_strategy_alpha",
-                "available": True,
-                "note": (
-                    "APY from wstETH oracle price only: growth in wstETH-per-share. "
-                    "Approximates strategy yield on top of holding wstETH/stETH principal "
-                    "(staking already embedded in wstETH exchange rate vs ETH)."
-                ),
-                "dt_seconds": dt_wst,
-                "dt_days": dt_wst / 86400,
-                "net_apy": wst_net,
-                "gross_apy_est": estimate_gross_apy(wst_net, protocol_fee, performance_fee),
                 "assets_per_share_start_wsteth": start_snap.wsteth_assets_per_share,
                 "assets_per_share_end_wsteth": end_settle.wsteth_assets_per_share,
+                "net_apy": steth_net,
+                "gross_apy_est": estimate_gross_apy(steth_net, protocol_fee, performance_fee),
+                "period_simple_return": (
+                    end_settle.wsteth_assets_per_share / start_snap.wsteth_assets_per_share - 1.0
+                ),
+                "staking_apy_excluded": staking_net,
+                "diagnostic_steth_amount_path_includes_staking": steth_amount_path_net,
+                "diagnostic_note": (
+                    "stETH_amount = wstETH_per_share * stEthPerToken still includes staking "
+                    "and ≈ ETH base under peg; do not use as stETH numeraire."
+                ),
             }
         )
 
         print(
-            f"[window {days:>3}d] ETH net={pct(eth_net)}  stETH net={pct(steth_net)}  "
-            f"wstETH-alpha net={pct(wst_net)}  dt_eth={dt_eth/86400:.3f}d  lag={report_lag_days:.3f}d "
-            f"peg_gap_start_bps={(start_snap.eth_assets_per_share/start_snap.steth_assets_per_share-1)*1e4:.3f} "
-            f"peg_gap_end_bps={(end_settle.eth_assets_per_share/end_settle.steth_assets_per_share-1)*1e4:.3f}",
+            f"[window {days:>3}d] ETH={pct(eth_net)}  stETH(ex-stake)={pct(steth_net)}  "
+            f"staking={pct(staking_net)}  recomposed={pct(recomposed)}  "
+            f"dt={dt_eth/86400:.3f}d",
             file=sys.stderr,
         )
+
+    inception_dt = end_snap.eth_report_ts - first_snap.eth_report_ts
+    inception = None
+    if inception_dt > 3600:
+        end_settle_blk = find_settlement_block(w3, oracle, end_snap.eth_report_ts, tip, first_blk)
+        end_settle = take_snapshot(w3, oracle, wst, end_settle_blk)
+        start_settle = take_snapshot(
+            w3, oracle, wst, find_settlement_block(w3, oracle, first_snap.eth_report_ts, tip, first_blk)
+        )
+        eth_inc = net_apy(
+            float(start_settle.eth_price_d18), float(end_settle.eth_price_d18), float(inception_dt)
+        )
+        steth_inc = net_apy(
+            float(start_settle.wsteth_price_d18),
+            float(end_settle.wsteth_price_d18),
+            float(inception_dt),
+        )
+        stake_inc = apy_from_assets(
+            start_settle.steth_per_wsteth / 1e18,
+            end_settle.steth_per_wsteth / 1e18,
+            float(inception_dt),
+        )
+        inception = {
+            "window_days": round(inception_dt / 86400, 2),
+            "label": "since_inception",
+            "dt_days": inception_dt / 86400,
+            "eth_net_apy": eth_inc,
+            "steth_net_apy": steth_inc,
+            "staking_apy": stake_inc,
+            "eth_gross_est": estimate_gross_apy(eth_inc, protocol_fee, performance_fee),
+            "steth_gross_est": estimate_gross_apy(steth_inc, protocol_fee, performance_fee),
+        }
 
     out = {
         "meta": meta,
         "apy_eth_base": results_eth,
         "apy_steth_base": results_steth,
-        "apy_wsteth_strategy_alpha": results_wsteth_strategy,
+        "since_inception": inception,
         "snapshots": snapshots,
     }
 
     raw_path = DATA_DIR / "snapshots.json"
     result_path = RESULTS_DIR / "apy_results.json"
     md_path = RESULTS_DIR / "APY_REPORT.md"
+    zh_path = RESULTS_DIR / "APY_REPORT.zh.md"
 
     raw_path.write_text(json.dumps(snapshots, indent=2))
     result_path.write_text(json.dumps(out, indent=2))
 
-    # Markdown report
     lines = [
         "# Lido EarnETH Independent APY Audit",
         "",
@@ -620,11 +663,20 @@ def main() -> int:
         f"- History span: **{meta['vault_state']['history_span_days']:.2f} days**",
         f"- earnETH supply: **{supply/1e18:.4f}**",
         "",
-        "## Fees (on-chain FeeManager, not UI copy)",
+        "## Base definitions (important)",
+        "",
+        "| Base | What it measures | Includes staking? |",
+        "|---|---|---|",
+        "| **ETH** | ETH value per earnETH share (`getReport(ETH)`) | **Yes** (total return) |",
+        "| **stETH** | wstETH per earnETH share (`getReport(wstETH)`) | **No** (excess vs holding LST) |",
+        "",
+        "Decomposition: `(1 + ETH_APY) ≈ (1 + stETH_APY) × (1 + staking_APY) - 1`.",
+        "",
+        "## Fees (on-chain FeeManager)",
         "",
         f"| Fee | D6 | Rate |",
         f"|---|---:|---:|",
-        f"| Protocol (platform/management) | {protocol_d6} | {protocol_fee*100:.2f}% / year |",
+        f"| Protocol | {protocol_d6} | {protocol_fee*100:.2f}% / year |",
         f"| Performance | {performance_d6} | {performance_fee*100:.2f}% of gains |",
         f"| Deposit | {deposit_d6} | {deposit_d6/1e4:.2f}% |",
         f"| Redeem | {redeem_d6} | {redeem_d6/1e4:.2f}% |",
@@ -632,78 +684,109 @@ def main() -> int:
         f"- Fee base asset: `{base_asset}`",
         f"- Fee recipient: `{fee_recipient}`",
         "",
-        "**Net APY** is computed from oracle price path and is already after share-minted protocol/performance fees.",
-        "**Gross APY (est.)** reverse-applies the fee model; treat as approximate.",
+        "## ETH base (total return in ETH)",
         "",
-        "## ETH base (unit of account = ETH)",
-        "",
-        "| Window | Available | dt (days) | Assets/share start → end | Period return | Net APY | Gross APY est. |",
-        "|---:|:---:|---:|---|---:|---:|---:|",
+        "| Window | dt | ETH/share | Period | Net APY | Gross est. | staking | stETH-base | recomposed |",
+        "|---:|---:|---|---:|---:|---:|---:|---:|---:|",
     ]
     for r in results_eth:
         if not r["available"]:
-            lines.append(f"| {r['window_days']}d | no | | | | n/a | n/a |")
+            lines.append(f"| {r['window_days']}d | | | | n/a | n/a | | | |")
             continue
         lines.append(
-            f"| {r['window_days']}d | yes | {r['dt_days']:.4f} | "
+            f"| {r['window_days']}d | {r['dt_days']:.4f} | "
             f"{r['assets_per_share_start']:.8f} → {r['assets_per_share_end']:.8f} | "
-            f"{pct(r['period_simple_return'])} | {pct(r['net_apy'])} | {pct(r['gross_apy_est'])} |"
+            f"{pct(r['period_simple_return'])} | {pct(r['net_apy'])} | {pct(r['gross_apy_est'])} | "
+            f"{pct(r.get('staking_apy_component'))} | {pct(r.get('steth_base_apy_component'))} | "
+            f"{pct(r.get('recomposed_eth_apy'))} |"
         )
 
     lines += [
         "",
-        "## stETH base (unit of account = stETH via wstETH·stEthPerToken)",
+        "## stETH base (excess vs holding LST — excludes staking)",
         "",
-        "| Window | Available | dt (days) | Assets/share start → end | Period return | Net APY | Gross APY est. | Implied staking APY |",
-        "|---:|:---:|---:|---|---:|---:|---:|---:|",
+        "| Window | dt | wstETH/share | Period | Net APY | Gross est. | staking excluded |",
+        "|---:|---:|---|---:|---:|---:|---:|",
     ]
     for r in results_steth:
         if not r["available"]:
-            lines.append(f"| {r['window_days']}d | no | | | | n/a | n/a | n/a |")
+            lines.append(f"| {r['window_days']}d | | | | n/a | n/a | n/a |")
             continue
         lines.append(
-            f"| {r['window_days']}d | yes | {r['dt_days']:.4f} | "
-            f"{r['assets_per_share_start']:.8f} → {r['assets_per_share_end']:.8f} | "
+            f"| {r['window_days']}d | {r['dt_days']:.4f} | "
+            f"{r['assets_per_share_start_wsteth']:.8f} → {r['assets_per_share_end_wsteth']:.8f} | "
             f"{pct(r['period_simple_return'])} | {pct(r['net_apy'])} | {pct(r['gross_apy_est'])} | "
-            f"{pct(r.get('implied_staking_apy_via_wsteth_rate'))} |"
+            f"{pct(r.get('staking_apy_excluded'))} |"
         )
 
-    lines += [
-        "",
-        "## Supplemental: wstETH strategy alpha (not requested base, for audit context)",
-        "",
-        "Growth in **wstETH per share** only — approximates DeFi strategy yield versus holding wstETH/stETH.",
-        "",
-        "| Window | Net APY | Gross APY est. |",
-        "|---:|---:|---:|",
-    ]
-    for r in results_wsteth_strategy:
-        if not r["available"]:
-            lines.append(f"| {r['window_days']}d | n/a | n/a |")
-            continue
-        lines.append(f"| {r['window_days']}d | {pct(r['net_apy'])} | {pct(r['gross_apy_est'])} |")
+    if inception:
+        lines += [
+            "",
+            "## Since inception",
+            "",
+            f"- Span: **{inception['dt_days']:.2f}d**",
+            f"- ETH base net: **{pct(inception['eth_net_apy'])}** (gross est. {pct(inception['eth_gross_est'])})",
+            f"- stETH base net: **{pct(inception['steth_net_apy'])}** (gross est. {pct(inception['steth_gross_est'])})",
+            f"- Staking (stEthPerToken): **{pct(inception['staking_apy'])}**",
+        ]
 
     lines += [
         "",
         "## Notes",
         "",
-        "1. UI at stake.lido.fi was not used as a data source.",
-        "2. ETH and stETH bases are nearly identical while stETH≈ETH peg holds; residual gaps come from report timing vs `stEthPerToken` updates.",
-        "3. Window **180d** may be unavailable: vault oracle history starts 2026-02-02.",
-        "4. Suspicious-report flags on endpoints were recorded in snapshots JSON.",
+        "1. UI APY was not used.",
+        "2. Previous equal ETH/stETH numbers used `wstETH*stEthPerToken` as stETH base (still includes staking).",
+        "3. 180d unavailable while history < 180d.",
         "",
-        f"Artifacts: `{result_path.relative_to(ROOT)}`, `{raw_path.relative_to(ROOT)}`",
+        f"Artifacts: `{result_path.relative_to(ROOT)}`, `{zh_path.relative_to(ROOT)}`",
     ]
     md_path.write_text("\n".join(lines) + "\n")
 
-    print("\n=== ETH base Net APY ===")
+    zh = [
+        "# Lido EarnETH 独立 APY 审计结果（修正双基数）",
+        "",
+        f"生成时间（UTC）：`{meta['generated_at']}`",
+        "",
+        "## 为什么 ETH / stETH 基数必须不同",
+        "",
+        "- **ETH 基数**：份额的 ETH 价值增长 = **质押收益 + 策略收益**。",
+        "- **stETH 基数**：份额的 **wstETH 数量**增长 = **相对持有 stETH/wstETH 的超额**（剔 staking）。",
+        "- 错误算法：`stETH/share = wstETH/share × stEthPerToken` 仍含 staking，peg 下会与 ETH 重合。",
+        "- 校验：`(1+ETH_APY) ≈ (1+stETH_APY)×(1+staking_APY)-1`",
+        "",
+        f"## 链上费率：Protocol {protocol_fee*100:.2f}%/年，Performance {performance_fee*100:.2f}%，进出场 0%",
+        "",
+        "| 窗口 | ETH（含 staking） | stETH（剔 staking） | 同期 staking | Gross ETH | Gross stETH |",
+        "|---:|---:|---:|---:|---:|---:|",
+    ]
+    for e, s in zip(results_eth, results_steth):
+        if not e["available"]:
+            zh.append(f"| {e['window_days']}d | n/a | n/a | n/a | n/a | n/a |")
+            continue
+        zh.append(
+            f"| {e['window_days']}d | {pct(e['net_apy'])} | {pct(s['net_apy'])} | "
+            f"{pct(e.get('staking_apy_component'))} | {pct(e['gross_apy_est'])} | {pct(s['gross_apy_est'])} |"
+        )
+    if inception:
+        zh.append(
+            f"\n自成立（{inception['dt_days']:.1f}d）：ETH **{pct(inception['eth_net_apy'])}**；"
+            f"stETH **{pct(inception['steth_net_apy'])}**；staking **{pct(inception['staking_apy'])}**"
+        )
+    zh_path.write_text("\n".join(zh) + "\n")
+
+    print("\n=== ETH base (includes staking) ===")
     for r in results_eth:
-        print(f"  {r['window_days']:>3}d  {pct(r.get('net_apy'))}" + ("" if r["available"] else "  (insufficient history)"))
-    print("=== stETH base Net APY ===")
+        print(f"  {r['window_days']:>3}d  {pct(r.get('net_apy'))}" + ("" if r["available"] else "  (n/a)"))
+    print("=== stETH base (excludes staking) ===")
     for r in results_steth:
-        print(f"  {r['window_days']:>3}d  {pct(r.get('net_apy'))}" + ("" if r["available"] else "  (insufficient history)"))
-    print(f"\nWrote {result_path}")
-    print(f"Wrote {md_path}")
+        print(f"  {r['window_days']:>3}d  {pct(r.get('net_apy'))}" + ("" if r["available"] else "  (n/a)"))
+    if inception:
+        print(
+            f"=== since inception ({inception['dt_days']:.1f}d) ===\n"
+            f"  ETH {pct(inception['eth_net_apy'])} | stETH {pct(inception['steth_net_apy'])} | "
+            f"staking {pct(inception['staking_apy'])}"
+        )
+    print(f"\nWrote {result_path}\nWrote {md_path}\nWrote {zh_path}")
     return 0
 
 

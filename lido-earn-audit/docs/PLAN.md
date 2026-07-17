@@ -32,13 +32,11 @@ APY = (price_start / price_end) ^ (seconds_per_year / dt) - 1
   - **Net APY**：直接用 oracle price / assets-per-share（费后，持有人实际）
   - **Gross APY（近似）**：在 net 基础上按已知费率反推（protocol 近似加回 1%，performance 需用 FeeManager 状态；以链上读取的实际 D6 费率为准）
 
-### 3. 双基数
-假设 vault 记账底层为 wstETH（以链上 `FeeManager.baseAsset` / redeem 资产为准）：
-- **stETH 基数**：`assets_per_share_stETH = assets_wstETH_per_share * stETH.getPooledEthByShares(1e18)`
-  - 含 staking rebase + 策略收益
-  - 相对“裸持 stETH”的超额 ≈ 策略 alpha（另算 excess）
-- **ETH 基数**：`assets_per_share_ETH = assets_per_share_stETH * (stETH≈ETH 用 Chainlink 或 stETH/ETH 池价；若 stETH 与 ETH 1:1 记账则直接用 stETH 值并注明假设)`
-  - 或：`wstETH_per_share * wstETH.getStETHByWstETH * eth_per_steth`
+### 3. 双基数（必须不同）
+- **ETH 基数**：`getReport(ETH)` → 份额 ETH 价值增长 = **staking + 策略**（总回报）
+- **stETH 基数**：`getReport(wstETH)` → 份额 **wstETH 数量**增长 = **相对持有 LST 的超额**（剔 staking）
+- **错误**：`stETH/share = wstETH/share × stEthPerToken` 仍含 staking，peg 下与 ETH 重合
+- **校验**：`(1+ETH_APY) ≈ (1+stETH_APY)×(1+staking_from_stEthPerToken)-1`
 
 ### 4. 数据采样
 对每个窗口终点（最新可信 report）与起点（T-N 天）取 archive `eth_call`：
